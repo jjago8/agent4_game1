@@ -430,7 +430,13 @@ function castSkill(sk) {
         G.face = list[0].x >= G.px ? 1 : -1;
         G.swing = { t: 0, dur: sk.r >= 170 ? 0.4 : 0.22, spin: sk.r >= 170 };
       }
-      G.fx.push({ kind: 'ring', x: G.px, y: G.py, r: sk.r, t: 0, dur: 0.25, color: G.cls.color, follow: true, fill: true });
+      if (G.clsKey === 'warrior') {                       // 전사: 원형 파동 대신 검을 휘두른 궤적
+        const big = sk.r >= 170;
+        G.fx.push({ kind: 'slash', r: sk.r, t: 0, dur: big ? 0.4 : 0.22, color: G.cls.color, follow: true,
+                    ang: Math.atan2(list[0].y - G.py, list[0].x - G.px), spin: big });
+      } else {
+        G.fx.push({ kind: 'ring', x: G.px, y: G.py, r: sk.r, t: 0, dur: 0.25, color: G.cls.color, follow: true, fill: true });
+      }
       return true;
     }
     case 'proj': {
@@ -729,6 +735,20 @@ function draw() {
       ctx.beginPath(); ctx.arc(x, y, f.r * (0.4 + 0.6 * k), 0, 7);
       if (f.fill) { ctx.fillStyle = f.color; ctx.globalAlpha = (1 - k) * 0.25; ctx.fill(); ctx.globalAlpha = (1 - k) * 0.8; }
       ctx.stroke();
+    } else if (f.kind === 'slash') {
+      // 검을 휘두르는 초승달 모양 궤적: 앞쪽 끝이 빠르게 돌고, 뒤쪽은 서서히 사라진다
+      const p = 1 - (1 - k) * (1 - k);
+      const span = f.spin ? Math.PI * 2 : 2.4;
+      const lead = f.ang - (f.spin ? 0 : span / 2) + p * span;
+      const trail = f.spin ? 2.6 : 1.7, N = 14, rad = f.r * 0.85;
+      for (let i = 0; i < N; i++) {
+        const a1 = lead - trail * (i / N), a0 = lead - trail * ((i + 1) / N);
+        const al = (1 - i / N) * (1 - k * 0.7);
+        ctx.globalAlpha = al * 0.55; ctx.strokeStyle = f.color; ctx.lineWidth = 16 * (1 - i / N) + 4;
+        ctx.beginPath(); ctx.arc(G.px, G.py, rad, a0, a1 + 0.02); ctx.stroke();
+        ctx.globalAlpha = al * 0.95; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5 * (1 - i / N) + 1;
+        ctx.beginPath(); ctx.arc(G.px, G.py, rad, a0, a1 + 0.02); ctx.stroke();
+      }
     } else if (f.kind === 'bolt') {
       ctx.globalAlpha = 1 - k;
       ctx.strokeStyle = f.color; ctx.lineWidth = 3;
