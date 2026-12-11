@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>테트리스</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: center;
+         background: #111; color: #eee; font-family: 'Malgun Gothic', sans-serif; }
+  #wrap { display: flex; gap: 20px; }
+  canvas { background: #000; border: 2px solid #444; }
+  #side { width: 160px; }
+  #side h2 { margin: 0 0 8px; }
+  .box { margin-bottom: 16px; }
+  #score, #lines, #level { font-size: 22px; }
+  #help { font-size: 13px; color: #aaa; line-height: 1.7; }
+  #msg { color: #ff6b6b; font-size: 20px; min-height: 28px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="board" width="300" height="600"></canvas>
+  <div id="side">
+    <div class="box"><h2>다음</h2><canvas id="next" width="120" height="120"></canvas></div>
+    <div class="box">점수<div id="score">0</div></div>
+    <div class="box">줄<div id="lines">0</div></div>
+    <div class="box">레벨<div id="level">1</div></div>
+    <div id="msg"></div>
+    <div id="help">
+      ← → 이동<br>↑ 회전<br>↓ 천천히 내리기<br>Space 즉시 내리기<br>P 일시정지<br>Enter 다시 시작
+    </div>
+  </div>
+</div>
+<script>
+const COLS = 10, ROWS = 20, SIZE = 30;
+const ctx = document.getElementById('board').getContext('2d');
+const nctx = document.getElementById('next').getContext('2d');
+const COLORS = [null, '#00f0f0', '#f0f000', '#a000f0', '#00f000', '#f00000', '#0000f0', '#f0a000'];
+const SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  O: [[2,2],[2,2]],
+  T: [[0,3,0],[3,3,3],[0,0,0]],
+  S: [[0,4,4],[4,4,0],[0,0,0]],
+  Z: [[5,5,0],[0,5,5],[0,0,0]],
+  J: [[6,0,0],[6,6,6],[0,0,0]],
+  L: [[0,0,7],[7,7,7],[0,0,0]],
+};
+const KEYS = Object.keys(SHAPES);
+
+let grid, cur, next, score, lines, level, dropTimer, last, over, paused;
+
+const newGrid = () => Array.from({length: ROWS}, () => Array(COLS).fill(0));
+const randPiece = () => {
+  const m = SHAPES[KEYS[Math.floor(Math.random() * KEYS.length)]].map(r => [...r]);
+  return { m, x: Math.floor((COLS - m[0].length) / 2), y: 0 };
+};
+const rotate = m => m[0].map((_, i) => m.map(r => r[i]).reverse());
+
+function collide(p, m = p.m, ox = p.x, oy = p.y) {
+  for (let y = 0; y < m.length; y++)
+    for (let x = 0; x < m[y].length; x++) {
+      if (!m[y][x]) continue;
+      const nx = ox + x, ny = oy + y;
+      if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+      if (ny >= 0 && grid[ny][nx]) return true;
+    }
+  return false;
+}
+
+function reset() {
+  grid = newGrid(); score = 0; lines = 0; level = 1;
+  over = false; paused = false; dropTimer = 0; last = performance.now();
+  cur = randPiece(); next = randPiece();
+  document.getElementById('msg').textContent = '';
+  updateUI();
+}
+
+function merge() {
+  cur.m.forEach((row, y) => row.forEach((v, x) => {
+    if (v && cur.y + y >= 0) grid[cur.y + y][cur.x + x] = v;
+  }));
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let y = ROWS - 1; y >= 0; y--) {
+    if (grid[y].every(v => v)) {
+      grid.splice(y, 1);
+      grid.unshift(Array(COLS).fill(0));
+      cleared++; y++;
+    }
+  }
+  if (cleared) {
+    score += [0, 100, 300, 500, 800][cleared] * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+  }
+}
+
+function lock() {
+  merge(); clearLines();
+  cur = next; next = randPiece();
+  if (collide(cur)) {
+    over = true;
+    document.getElementById('msg').textContent = '게임 오버!';
+  }
+  updateUI();
+}
+
+function drop() {
+  if (!collide(cur, cur.m, cur.x, cur.y + 1)) cur.y++;
+  else lock();
+  dropTimer = 0;
+}
+
+function hardDrop() {
+  while (!collide(cur, cur.m, cur.x, cur.y + 1)) { cur.y++; score += 2; }
+  lock(); dropTimer = 0;
+}
+
+function move(dx) { if (!collide(cur, cur.m, cur.x + dx, cur.y)) cur.x += dx; }
+
+function turn() {
+  const r = rotate(cur.m);
+  for (const k of [0, -1, 1, -2, 2]) {
+    if (!collide(cur, r, cur.x + k, cur.y)) { cur.m = r; cur.x += k; return; }
+  }
+}
+
+function cell(c, x, y, v, s = SIZE) {
+  c.fillStyle = COLORS[v];
+  c.fillRect(x * s, y * s, s, s);
+  c.strokeStyle = 'rgba(0,0,0,0.4)';
+  c.strokeRect(x * s + 0.5, y * s + 0.5, s - 1, s - 1);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, 300, 600);
+  grid.forEach((row, y) => row.forEach((v, x) => v && cell(ctx, x, y, v)));
+  // 고스트 블록
+  let gy = cur.y;
+  while (!collide(cur, cur.m, cur.x, gy + 1)) gy++;
+  ctx.globalAlpha = 0.25;
+  cur.m.forEach((row, y) => row.forEach((v, x) => v && cell(ctx, cur.x + x, gy + y, v)));
+  ctx.globalAlpha = 1;
+  cur.m.forEach((row, y) => row.forEach((v, x) => v && cell(ctx, cur.x + x, cur.y + y, v)));
+
+  nctx.clearRect(0, 0, 120, 120);
+  const s = 24, off = (120 - next.m.length * s) / 2 / s;
+  next.m.forEach((row, y) => row.forEach((v, x) => v && cell(nctx, x + off, y + off, v, s)));
+}
+
+function updateUI() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('lines').textContent = lines;
+  document.getElementById('level').textContent = level;
+}
+
+function loop(t) {
+  const dt = t - last; last = t;
+  if (!over && !paused) {
+    dropTimer += dt;
+    if (dropTimer > Math.max(100, 800 - (level - 1) * 70)) drop();
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { reset(); return; }
+  if (over) return;
+  if (e.key === 'p' || e.key === 'P') {
+    paused = !paused;
+    document.getElementById('msg').textContent = paused ? '일시정지' : '';
+    return;
+  }
+  if (paused) return;
+  switch (e.key) {
+    case 'ArrowLeft': move(-1); break;
+    case 'ArrowRight': move(1); break;
+    case 'ArrowDown': drop(); score++; updateUI(); break;
+    case 'ArrowUp': turn(); break;
+    case ' ': hardDrop(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
