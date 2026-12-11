@@ -426,6 +426,10 @@ function castSkill(sk) {
       const list = nearest(sk.r);
       if (!list.length) return false;
       list.slice(0, sk.max).forEach(m => hitMonster(m, dmg));
+      if (G.clsKey === 'warrior') {                       // 전사: 적 쪽을 보고 검을 휘두른다
+        G.face = list[0].x >= G.px ? 1 : -1;
+        G.swing = { t: 0, dur: sk.r >= 170 ? 0.4 : 0.22, spin: sk.r >= 170 };
+      }
       G.fx.push({ kind: 'ring', x: G.px, y: G.py, r: sk.r, t: 0, dur: 0.25, color: G.cls.color, follow: true, fill: true });
       return true;
     }
@@ -506,6 +510,7 @@ function update(dt) {
     if (mx) G.face = mx;
   }
   if (G.inv > 0) G.inv -= dt;
+  if (G.swing && (G.swing.t += dt) >= G.swing.dur) G.swing = null;
 
   // --- 몬스터 생성: 시간이 갈수록 빨리, 많이 ---
   const rate = 1.6 + 0.065 * G.t;
@@ -780,10 +785,27 @@ function drawPerson(x, y) {
   if (G.clsKey === 'warrior') {
     ctx.fillStyle = '#9e9e9e';                                   // 투구
     ctx.beginPath(); ctx.arc(x, y - 13, 7, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 3;               // 검
-    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + f * 3, hy - 16); ctx.stroke();
-    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(hx - 3, hy - 3); ctx.lineTo(hx + 3, hy - 3); ctx.stroke();
+    // 검: 평소엔 위로 들고 있다가, 공격하면 휘두른다 (큰 광역기는 한 바퀴 회전)
+    const sw = G.swing;
+    let a = -1.35, sweep = 0;
+    if (sw) {
+      const p = sw.t / sw.dur;
+      sweep = sw.spin ? Math.PI * 2 : 3.4;
+      a = sw.spin ? -1.35 + p * sweep : -2.3 + p * sweep;
+      for (let k = 1; k <= 5; k++) {                              // 휘두른 궤적
+        const ak = a - k * 0.22;
+        ctx.strokeStyle = `rgba(255,255,255,${0.35 - k * 0.06})`; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + f * Math.cos(ak) * 28, hy + Math.sin(ak) * 28); ctx.stroke();
+      }
+    }
+    const dx = f * Math.cos(a), dy = Math.sin(a), L = sw ? 28 : 22;
+    ctx.strokeStyle = '#e8eaed'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(hx + dx * 4, hy + dy * 4); ctx.lineTo(hx + dx * L, hy + dy * L); ctx.stroke();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 3;               // 손잡이·날밑
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + dx * 4, hy + dy * 4);
+    ctx.moveTo(hx + dx * 4 - dy * 3.5, hy + dy * 4 + dx * 3.5); ctx.lineTo(hx + dx * 4 + dy * 3.5, hy + dy * 4 - dx * 3.5);
+    ctx.stroke();
   } else if (G.clsKey === 'archer') {
     ctx.fillStyle = '#2e7d32';                                    // 두건
     ctx.beginPath(); ctx.arc(x, y - 13, 7, Math.PI, 0); ctx.fill();
