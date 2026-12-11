@@ -711,11 +711,7 @@ function draw() {
   // 플레이어
   const blink = G.inv > 0 && Math.floor(G.t * 20) % 2 === 0;
   ctx.globalAlpha = blink ? 0.4 : 1;
-  ctx.fillStyle = G.cls.color;
-  ctx.beginPath(); ctx.arc(G.px, G.py, 15, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(G.cls.emoji, G.px, G.py + 1);
+  drawPerson(G.px, G.py);
   ctx.globalAlpha = 1;
 
   // 이펙트
@@ -738,6 +734,71 @@ function draw() {
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+}
+
+// 간단한 사람 모형 (머리·몸통·팔·다리) + 직업별 장비
+function drawPerson(x, y) {
+  const moving = G.lx !== undefined && Math.hypot(G.px - G.lx, G.py - G.ly) > 0.1;
+  G.lx = G.px; G.ly = G.py;
+  const f = G.face || 1;
+  const swing = moving ? Math.sin(G.t * 14) * 5 : 0;
+  const col = G.cls.color;
+  ctx.lineCap = 'round';
+
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(x, y + 16, 10, 4, 0, 0, 7); ctx.fill();
+
+  // 다리
+  ctx.strokeStyle = '#37474f'; ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y + 6); ctx.lineTo(x - 3 + swing, y + 16);
+  ctx.moveTo(x + 3, y + 6); ctx.lineTo(x + 3 - swing, y + 16);
+  ctx.stroke();
+
+  // 뒤쪽 팔
+  ctx.strokeStyle = '#f2c9a0'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(x - f * 6, y - 4); ctx.lineTo(x - f * 8 - swing * 0.5, y + 4); ctx.stroke();
+
+  // 몸통
+  ctx.fillStyle = col;
+  ctx.fillRect(x - 6.5, y - 6, 13, 13);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x - 6.5, y - 6, 13, 13);
+
+  // 머리
+  ctx.fillStyle = '#f2c9a0';
+  ctx.beginPath(); ctx.arc(x, y - 12, 6.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(x + f * 2.5, y - 12.5, 1, 0, 7); ctx.fill();
+
+  // 앞쪽 팔 + 직업 장비
+  const hx = x + f * 9, hy = y + 2 + swing * 0.3;
+  ctx.strokeStyle = '#f2c9a0'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(x + f * 6, y - 4); ctx.lineTo(hx, hy); ctx.stroke();
+
+  if (G.clsKey === 'warrior') {
+    ctx.fillStyle = '#9e9e9e';                                   // 투구
+    ctx.beginPath(); ctx.arc(x, y - 13, 7, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 3;               // 검
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + f * 3, hy - 16); ctx.stroke();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(hx - 3, hy - 3); ctx.lineTo(hx + 3, hy - 3); ctx.stroke();
+  } else if (G.clsKey === 'archer') {
+    ctx.fillStyle = '#2e7d32';                                    // 두건
+    ctx.beginPath(); ctx.arc(x, y - 13, 7, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 2.5;             // 활
+    ctx.beginPath(); ctx.arc(hx, hy - 2, 11, -Math.PI / 2 + (f < 0 ? Math.PI : 0) - 0.0, Math.PI / 2 + (f < 0 ? Math.PI : 0)); ctx.stroke();
+    ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hx, hy - 13); ctx.lineTo(hx, hy + 9); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#4527a0';                                    // 뾰족 모자
+    ctx.beginPath(); ctx.moveTo(x - 9, y - 16); ctx.lineTo(x + 9, y - 16); ctx.lineTo(x, y - 32); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 2.5;             // 지팡이
+    ctx.beginPath(); ctx.moveTo(hx, hy + 8); ctx.lineTo(hx, hy - 16); ctx.stroke();
+    ctx.fillStyle = '#ce93d8';
+    ctx.beginPath(); ctx.arc(hx, hy - 19, 4, 0, 7); ctx.fill();
+  }
 }
 
 function drawJoystick() {
