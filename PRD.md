@@ -1,4 +1,4 @@
-# PRD — 5분 서바이버 (뱀서라이크 게임)
+# PRD — 5분 서바이벌 (뱀서라이크 게임)
 
 > 과제 폴더: `과제/게임제작/survivor`
 > 저장소: https://github.com/jjago8/agent4_game1
